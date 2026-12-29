@@ -7,9 +7,11 @@ import { sessionMiddleware } from './config/session.js';
 import authRoutes from './routes/auth.routes.js';
 import conversationRoutes from './routes/conversation.routes.js';
 import userRoutes from './routes/user.routes.js';
-
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 
 const app = express();
+app.set('trust proxy', 1);
 
 const mongoUri = process.env.MONGODB_URI;
 const sessionSecret = process.env.SESSION_SECRET;
@@ -29,20 +31,6 @@ app.use(express.json({ limit: '10kb' }));
 
 app.use(sessionMiddleware);
 
-app.get('/api/test-session', (req, res) => {
-  res.json({
-    sessionID: req.sessionID,
-    userId: req.session.userId || null,
-    cookieReceived: Boolean(req.headers.cookie),
-  });
-});
-
-
-
-// Keep your existing routes below this point.
-app.get('/api/test', (_req, res) => {
-  res.json({ message: 'Express routing works!' });
-});
 
 app.use('/api/auth', authRoutes);
 app.use('/api/conversations', conversationRoutes);
@@ -59,5 +47,25 @@ app.get('/api/health', (_req, res) => {
     database: databaseConnected ? 'connected' : 'disconnected',
   });
 });
+
+const clientDistPath = path.resolve(
+  path.dirname(fileURLToPath(import.meta.url)),
+  '../../client/dist'
+);
+
+app.use(express.static(clientDistPath));
+
+app.use((req, res, next) => {
+  if (
+    req.method !== 'GET' ||
+    req.path.startsWith('/api') ||
+    req.path.startsWith('/socket.io')
+  ) {
+    return next();
+  }
+
+  res.sendFile(path.join(clientDistPath, 'index.html'));
+});
+
 
 export default app;
